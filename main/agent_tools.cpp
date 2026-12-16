@@ -108,7 +108,7 @@ std::string tool_get_time()
     static const char* kWeekday[] = {"日", "月", "火", "水", "木", "金", "土"};
     char buf[160];
     std::snprintf(buf, sizeof(buf),
-                  R"({"ok":true,"date":"%04d-%02d-%02d","time":"%02d:%02d","weekday":"%s","timezone":"JST"})",
+                  R"({"ok":true,"date":"%04d-%02d-%02d","time":"%02d:%02d","weekday":"%s","timezone":"ART"})",
                   tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, kWeekday[tm.tm_wday]);
     return buf;
 }
