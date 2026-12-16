@@ -144,7 +144,7 @@ void event_handler(void* /*arg*/, esp_event_base_t base, int32_t id, void* data)
         static bool sntp_started = false;
         if (!sntp_started) {
             sntp_started = true;
-            setenv("TZ", "JST-9", 1);
+            setenv("TZ", "ART3", 1);
             tzset();
             esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
             cfg.start = true;
