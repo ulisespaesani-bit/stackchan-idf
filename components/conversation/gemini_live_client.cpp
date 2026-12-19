@@ -312,7 +312,10 @@ private:
             sender_should_exit_.store(true, std::memory_order_release);
             AudioChunk* sentinel = nullptr;
             xQueueSend(audio_tx_queue_, &sentinel, 0);
-            for (int i = 0; i < 200; ++i) {
+            // Espera mas larga que kSendTimeout (10 s): si el emisor esta
+            // bloqueado en un envio, hay que dejarlo terminar antes de
+            // destruir el cliente y la cola.
+            for (int i = 0; i < 1200; ++i) {
                 if (eTaskGetState(sender_task_) == eDeleted) break;
                 vTaskDelay(pdMS_TO_TICKS(10));
             }
@@ -932,8 +935,9 @@ private:
         // the chunk is freed by the caller. Count them so the per-turn log
         // can show how many mic samples never reached Gemini and why this
         // isn't a Gemini-side issue.
-        if (client_ == nullptr) { ++silent_drop_count_; return; }
-        if (!esp_websocket_client_is_connected(client_)) { ++silent_drop_count_; return; }
+        esp_websocket_client_handle_t client = client_;
+        if (client == nullptr) { ++silent_drop_count_; return; }
+        if (!esp_websocket_client_is_connected(client)) { ++silent_drop_count_; return; }
         if (!setup_sent_) { ++silent_drop_count_; return; }
         // Don't stream mic audio while the server is mid-response. Gemini's
         // server closes the WS with `code=1008 'Operation is not
@@ -971,7 +975,10 @@ private:
         int send_rc;
         {
             std::lock_guard lock{send_mutex_};
-            send_rc = esp_websocket_client_send_text(client_, json_scratch_.data(), n, kSendTimeout);
+            client = client_;  // teardown pudo haberlo destruido mientras esperabamos el mutex
+            send_rc = (client != nullptr)
+                          ? esp_websocket_client_send_text(client, json_scratch_.data(), n, kSendTimeout)
+                          : -1;
         }
         const std::uint32_t dt = static_cast<std::uint32_t>(esp_timer_get_time() / 1000) - t0;
         send_dt_ms_.record(static_cast<float>(dt));
@@ -984,7 +991,9 @@ private:
         } else if (dt >= 100 || (audio_seq_ % 100) == 1) {
             // Debug-only: per-send lines flood the log on a congested uplink.
             // The per-turn metrics(mic) summary carries the aggregate stats.
-            const UBaseType_t queued = uxQueueMessagesWaiting(audio_tx_queue_);
+            const UBaseType_t queued = (audio_tx_queue_ != nullptr)
+                                             ? uxQueueMessagesWaiting(audio_tx_queue_)
+                                             : 0;
             ESP_LOGD(kTag, "audio send seq=%lu dt=%lums queued=%u",
                      static_cast<unsigned long>(audio_seq_),
                      static_cast<unsigned long>(dt),
